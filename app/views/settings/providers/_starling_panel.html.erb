@@ -1,0 +1,14 @@
+<%= render ProviderItem::PanelComponent.new(
+      items: local_assigns[:starling_items] || @starling_items || Current.family.starling_items.active.ordered,
+      new_item: Current.family.starling_items.build(name: t("starling_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("starling_items.provider_panel.instructions.step_1"),
+                 t("starling_items.provider_panel.instructions.step_2"),
+                 t("starling_items.provider_panel.instructions.step_3")
+               ] %>
+  <% end %>
+<% end %>
