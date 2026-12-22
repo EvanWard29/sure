@@ -34,9 +34,9 @@ class StarlingAccount < ProviderAccount
     account_data.with_indifferent_access[:currency].presence || "GBP"
   end
 
-  # The subtype depends on the account, so #new_account_attributes sets it.
-  def self.default_accountable_attributes(_accountable_type)
-    {}
+  # StarlingItem::AccountFlow turns a savings goal into a savings account.
+  def self.default_accountable_attributes(accountable_type)
+    accountable_type == "Depository" ? { subtype: "checking" } : {}
   end
 
   # Idempotently create or update AccountProvider link
@@ -78,14 +78,6 @@ class StarlingAccount < ProviderAccount
 
   def savings_goal?
     account_type == StarlingItem::AccountCatalog::SAVINGS_GOAL_ACCOUNT_TYPE
-  end
-
-  # Fills in the subtype when the user was not asked for one; a choice made at setup stands.
-  def new_account_attributes(accountable_type, attributes)
-    return attributes unless accountable_type == "Depository"
-    return attributes if attributes.dig(:accountable_attributes, :subtype).present?
-
-    attributes.deep_merge(accountable_attributes: { subtype: savings_goal? ? "savings" : "checking" })
   end
 
   # The Spaces of this current account.

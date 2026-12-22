@@ -9,6 +9,21 @@ class StarlingItem::AccountFlow < ProviderItem::AccountFlow
     %i[api_key]
   end
 
+  # The kit's default subtype cannot depend on the account, so savings goals get theirs here.
+  def link_new_accounts!(account_ids:, accountable_type:)
+    result = super
+    return result unless accountable_type == "Depository"
+
+    goals = item.starling_accounts.where(account_type: StarlingItem::AccountCatalog::SAVINGS_GOAL_ACCOUNT_TYPE)
+    goal_account_ids = goals.filter_map { |goal| goal.current_account&.id }
+
+    result.created_accounts.each do |account|
+      account.accountable.update!(subtype: "savings") if goal_account_ids.include?(account.id)
+    end
+
+    result
+  end
+
   private
 
     # The current accounts and Spaces the token can see (see StarlingItem::AccountCatalog).
