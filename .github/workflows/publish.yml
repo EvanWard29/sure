@@ -37,7 +37,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  # Image names must be lowercase, and github.repository keeps the owner's capitals.
+  IMAGE_NAME: evanward29/sure
   # Select the release channel and legacy alias through December; no date pin.
   COMPATIBILITY_CHANNEL: 'alpha'
   COMPATIBILITY_VERSION: '0.7.8-alpha.4'
