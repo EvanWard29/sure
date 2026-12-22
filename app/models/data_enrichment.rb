@@ -25,6 +25,7 @@ class DataEnrichment < ApplicationRecord
     simplefin: "simplefin",
     snaptrade: "snaptrade",
     sophtron: "sophtron",
+    starling: "starling",
     synth: "synth",
     trade_republic: "trade_republic",
     truelayer: "truelayer",
