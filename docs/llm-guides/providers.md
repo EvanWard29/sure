@@ -57,6 +57,7 @@ metadata produces no badge; manual/CSV imports have no pending concept.
 | Plaid | [`PlaidEntry::Processor`](../../app/models/plaid_entry/processor.rb) stores bank/credit transaction `pending` and `pending_transaction_id` under `extra["plaid"]`; the linking ID supports pending-to-posted reconciliation. It also stores `original_description`, `payment_channel`, `transaction_code`, `payment_meta` and `counterparties`, and passes `replace_extra_namespaces: ["plaid"]` so the namespace is a snapshot of what Plaid currently reports. The investment transaction processor does not store pending metadata. |
 | Lunchflow | [`LunchflowEntry::Processor`](../../app/models/lunchflow_entry/processor.rb) stores the boolean-cast `isPending` value under `extra["lunchflow"]["pending"]` when the upstream key is present, or `true` when an unidentified card authorization hold is detected. |
 | Monobank | [`MonobankEntry::Processor`](../../app/models/monobank_entry/processor.rb) treats a `hold: true` statement item as pending and writes `extra["monobank"]["pending"]`. Monobank may settle a hold under a *different* id, so the settled record reconciles onto the pending entry through [`Account::ProviderImportAdapter`](../../app/models/account/provider_import_adapter.rb)'s amount/date lookup. A hold that simply disappears is pruned, but only when the statement request actually covered its date range, and never when the entry is `protected_from_sync?` — those only lose the pending flag. `currencyCode` on a statement item is the **operation** currency, not the account's — it varies between items on one account — so entries take their currency from `MonobankAccount#currency` and `currencyCode`/`operationAmount` populate `fx_from`/`fx_amount`. Those two are emitted only for a recognized foreign operation — a known `currencyCode` differing from the account currency, and for `fx_amount` a parseable `operationAmount`, whose failure is captured as a `provider_sync_error`. Independently of that, `operation_amount` keeps the raw minor-unit figure whenever it differs from `amount`. |
+| Starling | [`StarlingAccount::Transactions::Processor`](../../app/models/starling_account/transactions/processor.rb) imports only `SETTLED` and `PENDING` feed items and writes `extra["starling"]["pending"]` as true or false on every sync, passing `replace_extra_namespaces: ["starling"]`. A pending item that Starling later declines or reverses has its untouched entry removed; one that settles under the same `feedItemUid` updates in place, and otherwise reconciles through [`Account::ProviderImportAdapter`](../../app/models/account/provider_import_adapter.rb). `INTERNAL_TRANSFER` items are imported as `funds_movement` only when the other side is a Space linked to its own Sure account. Round-ups are not listed on the current account's feed, only as `roundUp` on the payment, so for a linked Space the outgoing leg is created from it. |
 
 SimpleFIN additionally stores `extra["simplefin"]["fx_from"]` when transaction and
 account currencies differ, and `fx_date` from the transacted date with posted-date
@@ -100,6 +101,12 @@ Pending inclusion is provider- and layer-specific:
   changing the [importer](../../app/models/monobank_item/importer.rb)'s request
   budgeting, and keep the pending lookback wide enough that live holds stay in the
   payload instead of being pruned as stale.
+- **Starling:** the [initializer](../../config/initializers/starling.rb) defaults
+  `config.x.starling.include_pending` to true; `STARLING_INCLUDE_PENDING=0` imports only
+  settled items. The [client](../../app/models/provider/starling.rb) spaces requests
+  below Starling's 5 per second limit and retries only short 429 waits: a long wait is the
+  1,000 per day cap, which fails the sync, and the [importer](../../app/models/starling_item/importer.rb)
+  keeps what earlier windows fetched and resumes from `synced_through` next time.
 
 ## Exchange rate providers
 

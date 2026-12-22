@@ -1,0 +1,11 @@
+<% content_for :title, t("starling_items.setup_accounts.title") %>
+
+<%= render ProviderItem::AccountSetupComponent.new(
+      item: @starling_item,
+      provider_accounts: @starling_accounts,
+      api_error: @api_error,
+      account_type_options: @account_type_options,
+      displayable_account_type_options: @displayable_account_type_options,
+      subtype_options: @subtype_options,
+      defaults: starling_account_setup_defaults(@starling_accounts)
+    ) %>
