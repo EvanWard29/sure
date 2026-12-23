@@ -80,6 +80,15 @@ class StarlingAccount < ProviderAccount
     account_type == StarlingItem::AccountCatalog::SAVINGS_GOAL_ACCOUNT_TYPE
   end
 
+  # Whether syncs read the feed back to the day Starling opened the account: it said when
+  # that was, and no start date chosen by the user cuts the history short. A Space's
+  # opened_at is its current account's, the earliest it can have been opened.
+  def full_history?
+    return false unless opened_at
+
+    [ sync_start_date, starling_item.sync_start_date ].compact.all? { |date| date.in_time_zone <= opened_at }
+  end
+
   # The Spaces of this current account.
   def spaces
     starling_item.starling_accounts.where(parent_account_uid: account_id)

@@ -67,4 +67,94 @@ class StarlingAccount::ProcessorTest < ActiveSupport::TestCase
     assert result[:transactions_processed]
     assert_equal 1, starling_account.current_account.entries.where(source: "starling").count
   end
+
+  test "a fully imported account opens at 0 the day before Starling opened it" do
+    starling_account = create_anchored_starling_account
+
+    StarlingAccount::Processor.new(starling_account).process
+
+    account = starling_account.current_account
+    assert_equal [ BigDecimal("0"), Date.new(2023, 8, 30) ], opening_anchor(account)
+
+    balances = Balance::ReverseCalculator.new(Account.find(account.id)).calculate.sort_by(&:date)
+    assert_equal BigDecimal("0"), balances.first.balance
+    assert_equal BigDecimal("100"), balances.find { |balance| balance.date == Date.new(2023, 9, 1) }.balance
+    assert_equal BigDecimal("100"), balances.last.balance
+  end
+
+  test "a Space opens at 0 the day before its first transaction" do
+    space = create_anchored_starling_account(id: SPACE_UID, parent: ACCOUNT_UID)
+
+    StarlingAccount::Processor.new(space).process
+
+    assert_equal [ BigDecimal("0"), Date.new(2023, 8, 31) ], opening_anchor(space.current_account)
+  end
+
+  test "a Space with no transactions gets its opening date once it has one" do
+    space = create_anchored_starling_account(id: SPACE_UID, parent: ACCOUNT_UID)
+    feed = space.raw_transactions_payload
+    space.update!(raw_transactions_payload: [])
+    before = opening_anchor(space.current_account)
+
+    StarlingAccount::Processor.new(space).process
+    assert_equal before, opening_anchor(space.current_account)
+
+    space.update!(raw_transactions_payload: feed)
+    StarlingAccount::Processor.new(StarlingAccount.find(space.id)).process
+    assert_equal [ BigDecimal("0"), Date.new(2023, 8, 31) ], opening_anchor(space.current_account)
+  end
+
+  test "keeps an opening balance a person changed" do
+    starling_account = create_anchored_starling_account
+    entry = starling_account.current_account.valuations.opening_anchor.first.entry
+    entry.update!(amount: 55, updated_at: 1.minute.from_now)
+
+    StarlingAccount::Processor.new(starling_account).process
+
+    assert_equal BigDecimal("55"), opening_anchor(starling_account.current_account).first
+  end
+
+  test "keeps the opening balance when the account has transactions from elsewhere" do
+    starling_account = create_anchored_starling_account
+    starling_account.current_account.entries.create!(
+      name: "Manual", date: Date.new(2023, 9, 5), amount: 5, currency: "GBP", entryable: Transaction.new
+    )
+
+    StarlingAccount::Processor.new(starling_account).process
+
+    assert_equal BigDecimal("100"), opening_anchor(starling_account.current_account).first
+  end
+
+  test "keeps the opening balance when a start date cuts the history short" do
+    starling_account = create_anchored_starling_account
+    starling_account.update!(sync_start_date: Date.new(2024, 1, 1))
+
+    StarlingAccount::Processor.new(starling_account).process
+
+    assert_equal BigDecimal("100"), opening_anchor(starling_account.current_account).first
+  end
+
+  private
+
+    # Linked the way the account flow does it, so Sure sets its default opening anchor.
+    def create_anchored_starling_account(**attrs)
+      starling_account = create_starling_account(
+        @item, balance: "100.00", opened_at: Time.utc(2023, 8, 31, 12),
+        raw_transactions_payload: [
+          feed_item(direction: "IN", amount: money(10_000), transactionTime: "2023-09-01T12:00:00.000Z", settlementTime: "2023-09-01T12:00:00.000Z").deep_stringify_keys
+        ],
+        **attrs
+      )
+      account = Account.create_and_sync(
+        { family: @family, name: "Joint", balance: 100, currency: "GBP", accountable_type: "Depository" },
+        skip_initial_sync: true
+      )
+      starling_account.ensure_account_provider!(account)
+      starling_account
+    end
+
+    def opening_anchor(account)
+      entry = Account.find(account.id).valuations.opening_anchor.first.entry
+      [ entry.amount, entry.date ]
+    end
 end
