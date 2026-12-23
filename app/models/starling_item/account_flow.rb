@@ -24,7 +24,27 @@ class StarlingItem::AccountFlow < ProviderItem::AccountFlow
     result
   end
 
+  # A current account's balance leaves out its linked Spaces, so Spaces are linked first,
+  # and an account linked earlier is updated now instead of at the next sync.
+  def complete_setup!(account_types:, account_subtypes:)
+    space_ids = item.starling_accounts.where.not(parent_account_uid: nil).ids
+    spaces, current_accounts = account_types.to_h.partition { |id, _type| space_ids.include?(id.to_s) }
+
+    result = super(account_types: (spaces + current_accounts).to_h, account_subtypes: account_subtypes)
+    take_linked_spaces_out_of_balances if result.created_accounts.any?
+    result
+  end
+
   private
+
+    def take_linked_spaces_out_of_balances
+      item.linked_starling_accounts.includes(account_provider: :account).each do |starling_account|
+        next if starling_account.space? || starling_account.spaces.with_linked.none?
+
+        balance = starling_account.reported_balance
+        starling_account.current_account.update!(balance: balance, cash_balance: balance)
+      end
+    end
 
     # The current accounts and Spaces the token can see (see StarlingItem::AccountCatalog).
     def fetch_accounts
