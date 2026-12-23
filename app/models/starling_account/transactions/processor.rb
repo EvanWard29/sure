@@ -75,7 +75,7 @@ class StarlingAccount::Transactions::Processor
       amount = signed_amount(data)
       raise ArgumentError, "feed item has no amount" if amount.nil?
 
-      date = parse_date(data[:settlementTime].presence || data[:transactionTime], family: account.family)
+      date = date_for(data)
       raise ArgumentError, "feed item has no usable date" if date.nil?
 
       import_adapter.import_transaction(
@@ -98,8 +98,7 @@ class StarlingAccount::Transactions::Processor
       return unless linked_space_uids.include?(round_up[:goalCategoryUid].to_s)
 
       amount = minor_units_to_decimal(round_up[:amount])
-      # Starling moves the money when the payment is made, not when it settles.
-      date = parse_date(data[:transactionTime].presence || data[:settlementTime], family: account.family)
+      date = date_for(data)
       return if amount.nil? || amount.zero? || date.nil?
 
       import_adapter.import_transaction(
@@ -113,6 +112,12 @@ class StarlingAccount::Transactions::Processor
         extra: { "starling" => { "round_up_for" => data[:feedItemUid], "pending" => false } },
         replace_extra_namespaces: [ "starling" ]
       )
+    end
+
+    # The day the transaction was made, as the Starling app shows it. That is also when it
+    # leaves the balance; a card payment can settle days later.
+    def date_for(data)
+      parse_date(data[:transactionTime].presence || data[:settlementTime], family: account.family)
     end
 
     # Sure's convention: positive is money out, negative is money in.

@@ -67,6 +67,10 @@ en:
       disconnect_label: "Disconnect %{name}"
       setup_accounts: "Set up accounts"
       sync: "Sync"
+      timezone_warning:
+        title: "No time zone set"
+        message: "Starling transactions are dated in UTC until you choose a time zone, so some may show on a different day from the Starling app."
+        link: "Set your time zone"
       update_connection: "Update connection"
       instructions:
         step_1: "In the Starling developer portal, create a personal access token and tick the account, balance, transaction and space read permissions"

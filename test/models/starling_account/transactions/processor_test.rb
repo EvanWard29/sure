@@ -33,20 +33,43 @@ class StarlingAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-2500"), entry_for(@main, item).amount
   end
 
-  test "dates an entry in the family timezone from the settlement time" do
-    item = feed_item(settlementTime: "2026-06-01T23:30:00.000Z", transactionTime: "2026-06-01T10:00:00.000Z")
+  test "dates an entry in the family timezone from when it was made" do
+    item = feed_item(transactionTime: "2026-06-01T23:30:00.000Z", settlementTime: "2026-06-04T10:00:00.000Z")
 
     process(@main, item)
 
     assert_equal Date.new(2026, 6, 2), entry_for(@main, item).date
   end
 
-  test "falls back to the transaction time when there is no settlement time" do
-    item = feed_item(status: "PENDING", settlementTime: nil, transactionTime: "2026-06-01T10:00:00.000Z")
+  test "falls back to the settlement time when there is no transaction time" do
+    item = feed_item(transactionTime: nil, settlementTime: "2026-06-04T10:00:00.000Z")
 
     process(@main, item)
 
+    assert_equal Date.new(2026, 6, 4), entry_for(@main, item).date
+  end
+
+  test "a pending payment keeps its date when it settles" do
+    item = feed_item(status: "PENDING", transactionTime: "2026-06-01T10:00:00.000Z", settlementTime: nil)
+    process(@main, item)
+    process(@main, item.merge(status: "SETTLED", settlementTime: "2026-06-04T10:00:00.000Z"))
+
     assert_equal Date.new(2026, 6, 1), entry_for(@main, item).date
+    assert_not entry_for(@main, item).entryable.pending?
+  end
+
+  test "moves an entry imported under its settlement date, unless a person edited it" do
+    item = feed_item(transactionTime: "2026-06-01T10:00:00.000Z", settlementTime: "2026-06-04T10:00:00.000Z")
+    process(@main, item)
+    entry = entry_for(@main, item)
+
+    entry.update!(date: Date.new(2026, 6, 4))
+    process(@main, item)
+    assert_equal Date.new(2026, 6, 1), entry.reload.date
+
+    entry.update!(date: Date.new(2026, 6, 4), user_modified: true)
+    process(@main, item)
+    assert_equal Date.new(2026, 6, 4), entry.reload.date
   end
 
   test "keeps minor units right for zero decimal currencies" do

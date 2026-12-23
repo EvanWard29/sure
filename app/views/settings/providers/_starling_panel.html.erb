@@ -4,6 +4,14 @@
       error_message: local_assigns[:error_message] || @error_message
     ) do |panel| %>
   <% panel.with_setup_steps do %>
+    <% if Current.family.timezone.blank? %>
+      <div class="mb-4">
+        <%= render DS::Alert.new(variant: :warning, title: t("starling_items.provider_panel.timezone_warning.title")) do %>
+          <p><%= t("starling_items.provider_panel.timezone_warning.message") %></p>
+          <p><%= link_to t("starling_items.provider_panel.timezone_warning.link"), settings_preferences_path, class: "underline", data: { turbo_frame: "_top" } %></p>
+        <% end %>
+      </div>
+    <% end %>
     <%= render "settings/providers/setup_steps",
                steps: [
                  t("starling_items.provider_panel.instructions.step_1"),

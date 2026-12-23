@@ -89,6 +89,21 @@ class StarlingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name=?][value=?]", "account_types[#{space.id}]", "skip"
   end
 
+  test "the provider settings warn until the family sets a time zone" do
+    warning = I18n.t("starling_items.provider_panel.timezone_warning.title")
+
+    @item.family.update!(timezone: nil)
+    get connect_form_settings_providers_url(provider_key: "starling")
+    assert_response :success
+    assert_includes response.body, warning
+    assert_includes response.body, settings_preferences_path
+
+    @item.family.update!(timezone: "Europe/London")
+    get connect_form_settings_providers_url(provider_key: "starling")
+    assert_response :success
+    assert_not_includes response.body, warning
+  end
+
   test "renders on the accounts and provider settings pages" do
     create_starling_account(@item, linked: true)
 
