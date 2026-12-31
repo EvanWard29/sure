@@ -10,7 +10,7 @@ class StarlingItem::AccountFlow < ProviderItem::AccountFlow
   end
 
   # The kit's default subtype cannot depend on the account, so savings goals get theirs here.
-  def link_new_accounts!(account_ids:, accountable_type:)
+  def link_new_accounts!(account_ids:, accountable_type:, account_extras: {})
     result = super
     return result unless accountable_type == "Depository"
 
@@ -26,11 +26,11 @@ class StarlingItem::AccountFlow < ProviderItem::AccountFlow
 
   # A current account's balance leaves out its linked Spaces, so Spaces are linked first,
   # and an account linked earlier is updated now instead of at the next sync.
-  def complete_setup!(account_types:, account_subtypes:)
+  def complete_setup!(account_types:, account_subtypes:, account_extras: {})
     space_ids = item.starling_accounts.where.not(parent_account_uid: nil).ids
     spaces, current_accounts = account_types.to_h.partition { |id, _type| space_ids.include?(id.to_s) }
 
-    result = super(account_types: (spaces + current_accounts).to_h, account_subtypes: account_subtypes)
+    result = super(account_types: (spaces + current_accounts).to_h, account_subtypes: account_subtypes, account_extras: account_extras)
     take_linked_spaces_out_of_balances if result.created_accounts.any?
     result
   end

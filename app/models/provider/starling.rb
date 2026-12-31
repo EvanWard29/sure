@@ -8,6 +8,7 @@
 # sync resume.
 class Provider::Starling
   include HTTParty
+  include SameOriginRedirects
 
   BASE_URL = "https://api.starlingbank.com/api/v2"
   BASE_URI = URI.parse(BASE_URL).freeze
